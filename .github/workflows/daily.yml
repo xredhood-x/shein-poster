@@ -1,0 +1,51 @@
+name: daily stories
+
+on:
+  schedule:
+    - cron: "0 8 * * *"   # every day 08:00 UTC (= 09:00 Tunisia)
+  workflow_dispatch:
+    inputs:
+      fetch_count:
+        description: "How many new Shein products to fetch"
+        default: "55"
+      max_posts:
+        description: "Max stories to post today"
+        default: "50"
+      interval_seconds:
+        description: "Seconds between posts"
+        default: "300"
+
+permissions:
+  contents: write
+
+jobs:
+  post:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install pillow arabic-reshaper python-bidi requests playwright
+          python -m playwright install chrome
+
+      - name: Fetch + make + post stories
+        env:
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+        run: python run_daily.py ${{ github.event.inputs.fetch_count || '55' }} ${{ github.event.inputs.max_posts || '50' }} ${{ github.event.inputs.interval_seconds || '300' }}
+
+      - name: Commit seen list
+        run: |
+          git config user.name "poster-bot"
+          git config user.email "poster-bot@users.noreply.github.com"
+          git add seen.json items.json
+          git commit -m "update seen list [skip ci]" || echo "nothing to commit"
+          git push
