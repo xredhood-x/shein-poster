@@ -5,11 +5,8 @@ on:
     - cron: "0 8 * * *"   # every day 08:00 UTC (= 09:00 Tunisia)
   workflow_dispatch:
     inputs:
-      fetch_count:
-        description: "How many new Shein products to fetch"
-        default: "55"
       max_posts:
-        description: "Max stories to post today"
+        description: "Max stories to post now"
         default: "50"
       interval_seconds:
         description: "Seconds between posts"
@@ -20,10 +17,10 @@ permissions:
 
 jobs:
   post:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
-      - name: Checkout
+      - name: Checkout (with stock images)
         uses: actions/checkout@v4
 
       - name: Setup Python
@@ -31,21 +28,24 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
-        run: |
-          pip install pillow arabic-reshaper python-bidi requests playwright
-          python -m playwright install chrome
+      - name: Install requests
+        run: pip install requests
 
-      - name: Fetch + make + post stories
+      - name: Post stories from stock
         env:
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
-        run: python run_daily.py ${{ github.event.inputs.fetch_count || '55' }} ${{ github.event.inputs.max_posts || '50' }} ${{ github.event.inputs.interval_seconds || '300' }}
+        run: python post_stock.py ${{ github.event.inputs.max_posts || '50' }} ${{ github.event.inputs.interval_seconds || '300' }}
 
-      - name: Commit seen list
+      - name: Remove posted files from stock & commit
         run: |
           git config user.name "poster-bot"
           git config user.email "poster-bot@users.noreply.github.com"
-          git add seen.json items.json
-          git commit -m "update seen list [skip ci]" || echo "nothing to commit"
+          if [ -f stock_posted.log ]; then
+            while IFS= read -r f; do
+              [ -f "stock/$f" ] && git rm -q "stock/$f"
+            done < stock_posted.log
+            rm -f stock_posted.log
+          fi
+          git commit -m "posted stories [skip ci]" || echo "nothing to commit"
           git push
