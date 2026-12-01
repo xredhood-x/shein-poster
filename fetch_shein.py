@@ -29,13 +29,14 @@ SEEN_FILE = BASE / "seen.json"
 ITEMS_FILE = BASE / "items.json"
 
 # Categories come from config.json (key: "categories") so you can change
-# them without touching the code. Fallback list below.
+# them without touching the code. Fallback list below (Shein Italy).
 DEFAULT_CATEGORIES = [
-    "https://m.shein.com/Women-Clothing-c-2030.html",
-    "https://m.shein.com/Women-Plus-Clothing-c-1888.html",
-    "https://m.shein.com/Men-c-2026.html",
-    "https://m.shein.com/Beauty-Health-c-1864.html",
-    "https://m.shein.com/Shoes-c-3636.html",
+    "https://it.shein.com/Women-Clothing-c-2030.html",
+    "https://it.shein.com/Women-Plus-Clothing-c-1888.html",
+    "https://it.shein.com/Jewelry-c-1738.html",
+    "https://it.shein.com/Men-c-2026.html",
+    "https://it.shein.com/Beauty-Health-c-1864.html",
+    "https://it.shein.com/Shoes-c-3636.html",
 ]
 
 
@@ -60,6 +61,13 @@ def unescape(s: str) -> str:
         return s
 
 
+def load_cfg():
+    try:
+        return json.loads((BASE / "config.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
 def parse_products(html: str):
     """Extract products from Shein's embedded JSON in the page HTML."""
     products = {}
@@ -73,14 +81,30 @@ def parse_products(html: str):
             continue
         img_url = "https:" + im.group(1) if im.group(1).startswith("//") else im.group(1)
         nm = re.search(r'"goods_name"\s*:\s*"([^"]+?)"', window)
-        rm = re.search(r'"retailPrice"\s*:\s*\{[^}]*?"amount"\s*:\s*"?([0-9.]+)', window)
-        sm = re.search(r'"salePrice"\s*:\s*\{[^}]*?"amount"\s*:\s*"?([0-9.]+)', window)
-        try:
-            retail = float(rm.group(1)) if rm else None
-            sale = float(sm.group(1)) if sm else None
-        except ValueError:
+        # prices: "amount" = local currency (EUR on it.shein.com),
+        # "usdAmount" = dollars. We filter and price in the LOCAL currency.
+        def price_from(block_name):
+            b = re.search(r'"' + block_name + r'"\s*:\s*\{([^}]*)\}', window)
+            if not b:
+                return None, None
+            inner = b.group(1)
+            m_loc = re.search(r'"amount"\s*:\s*"?([0-9.]+)', inner)
+            m_usd = re.search(r'"usdAmount"\s*:\s*"?([0-9.]+)', inner)
+            try:
+                loc = float(m_loc.group(1)) if m_loc else None
+                usd = float(m_usd.group(1)) if m_usd else None
+                return loc, usd
+            except ValueError:
+                return None, None
+        retail_loc, retail_usd = price_from("retailPrice")
+        sale_loc, sale_usd = price_from("salePrice")
+        sale = sale_loc if sale_loc is not None else sale_usd
+        retail = retail_loc if retail_loc is not None else retail_usd
+        if sale is None:
             continue
         if not sale or sale <= 0.5:
+            continue
+        if sale <= 0.5:
             continue
         # original price = retail; if none, fall back to sale price
         original = retail if (retail and retail >= sale) else None
@@ -137,6 +161,17 @@ def hi_res(url: str) -> str:
 async def run_fetch(limit, seen, items):
     got = 0
     all_products = []
+    captured = {}  # goods_id -> product (from API responses)
+
+    async def on_response(response):
+        try:
+            ct = response.headers.get("content-type", "")
+            if "json" in ct:
+                text = await response.text()
+                for p in parse_products(text):
+                    captured[p["goods_id"]] = p
+        except Exception:
+            pass
     categories = load_categories()
     async with async_playwright() as p:
         browser = await p.chromium.launch(
@@ -145,6 +180,7 @@ async def run_fetch(limit, seen, items):
             user_agent=UA["User-Agent"],
             viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, locale="en-US")
         page = await ctx.new_page()
+        page.on("response", lambda r: captured and None or asyncio.ensure_future(on_response(r)))
 
         for cat in categories:
             try:
@@ -157,10 +193,11 @@ async def run_fetch(limit, seen, items):
                 if not ok:
                     print(f"  ! blocked on {cat} (try again in a few minutes)")
                     continue
-                # scroll to load more products
-                for _ in range(6):
+                # scroll deep to collect many candidates (most are filtered out
+                # later by the 1-14 EUR price range, so we need a lot)
+                for _ in range(25):
                     await page.mouse.wheel(0, 1600)
-                    await page.wait_for_timeout(1500)
+                    await page.wait_for_timeout(1200)
                 html = await page.content()
                 found = parse_products(html)
                 print(f"  {cat.rsplit('/', 1)[-1]}: {len(found)} products (original prices included)")
@@ -170,10 +207,17 @@ async def run_fetch(limit, seen, items):
 
         await browser.close()
 
-    # dedupe by goods_id, skip already seen
+    all_products.extend(captured.values())
+
+    # dedupe by goods_id, skip already seen, apply price range filter
+    cfg = load_cfg()
+    pmin = float(cfg.get("price_min", 1))
+    pmax = float(cfg.get("price_max", 14))
     uniq = list({p["goods_id"]: p for p in all_products}.values())
-    fresh = [p for p in uniq if hi_res(p["img"]) not in seen]
-    print(f"Total unique: {len(uniq)}, new: {len(fresh)}")
+    in_range = [p for p in uniq if pmin <= p["sale"] <= pmax]
+    print(f"Total unique: {len(uniq)}, in price range {pmin}-{pmax}: {len(in_range)}")
+    fresh = [p for p in in_range if hi_res(p["img"]) not in seen]
+    print(f"New (not downloaded before): {len(fresh)}")
 
     NEW_DIR.mkdir(exist_ok=True)
     for c in fresh:
@@ -189,17 +233,18 @@ async def run_fetch(limit, seen, items):
             out = NEW_DIR / f"{int(time.time())}_{got}_{name}.jpg"
             out.write_bytes(r.content)
             items[out.name] = {
-                "price_raw": f"${c['sale']:.2f}",
-                "price_usd": c["sale"],
-                "price_original_usd": c["original"],
+                "price_raw": f"{c['sale']:.2f} EUR",
+                "price_local": c["sale"],
+                "price_original_local": c["original"],
+                "price_usd": (c.get("sale_usd") if "sale_usd" in c else None),
                 "title": c["title"],
             }
             seen.add(full)
             got += 1
             if c["original"]:
-                tag = f"${c['sale']:.2f} (original ${c['original']:.2f})"
+                tag = f"EUR {c['sale']:.2f} (original EUR {c['original']:.2f})"
             else:
-                tag = f"${c['sale']:.2f} (no original shown)"
+                tag = f"EUR {c['sale']:.2f} (no original shown)"
             print(f"  + {tag}: {c['title'][:50]}")
         except Exception:
             continue
