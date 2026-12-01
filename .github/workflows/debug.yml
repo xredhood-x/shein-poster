@@ -1,0 +1,46 @@
+name: debug hosts
+
+on:
+  workflow_dispatch:
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Test file hosts
+        run: |
+          python - <<'EOF'
+          import requests, glob
+          f = sorted(glob.glob('stock/*.jpg'))[0]
+          print('testing with', f)
+          data = open(f, 'rb').read()
+          print('local size:', len(data))
+          try:
+              r = requests.post('https://catbox.moe/user/api.php',
+                                data={'reqtype': 'fileupload'},
+                                files={'fileToUpload': ('test.jpg', data)}, timeout=120)
+              print('CATBOX raw reply:', r.status_code, r.text[:200])
+              if r.text.strip().startswith('http'):
+                  u = r.text.strip()
+                  g = requests.get(u, timeout=60)
+                  print('CATBOX GET:', g.status_code, g.headers.get('content-type'), len(g.content))
+          except Exception as e:
+              print('CATBOX error:', e)
+          try:
+              r = requests.post('https://tmpfiles.org/api/v1/upload',
+                                files={'file': ('test.jpg', data)}, timeout=120)
+              print('TMPFILES raw reply:', r.status_code, r.text[:200])
+              j = r.json().get('data', {}).get('url')
+              if j:
+                  u = j.replace('tmpfiles.org/', 'tmpfiles.org/dl/')
+                  g = requests.get(u, timeout=60)
+                  print('TMPFILES GET:', g.status_code, g.headers.get('content-type'), len(g.content))
+                  print('first bytes:', g.content[:20])
+          except Exception as e:
+              print('TMPFILES error:', e)
+          EOF
