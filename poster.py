@@ -54,6 +54,21 @@ CATEGORY_WORDS = [
     ("pajama", "Pajamas"), ("pyjama", "Pajamas"), ("nightgown", "Nightwear"),
     ("bodysuit", "Bodysuit"), ("corset", "Corset"),
     ("scarf", "Scarf"), ("hat", "Hat"), ("cap", "Hat"),
+    # Italian words (it.shein.com product names)
+    ("abito", "Dress"), ("vestito", "Dress"),
+    ("maglietta", "Top"), ("camicia", "Top"), ("blusa", "Top"), ("top", "Top"),
+    ("gonna", "Skirt"), ("pantalone", "Pants"), ("jeans", "Jeans"),
+    ("tuta", "Jumpsuit"), ("salopette", "Jumpsuit"),
+    ("maglione", "Sweater"), ("cardigan", "Sweater"), ("felpa", "Sweater"),
+    ("giacca", "Jacket"), ("cappotto", "Jacket"),
+    ("costume", "Swimwear"), ("bikini", "Swimwear"),
+    ("scarpe", "Shoes"), ("sneaker", "Shoes"), ("sandalo", "Shoes"),
+    ("tacchi", "Heels"), ("stivali", "Boots"),
+    ("borsa", "Bag"), ("zaino", "Bag"),
+    ("orecchini", "Earrings"), ("collana", "Necklace"), ("bracciale", "Bracelet"),
+    ("anello", "Ring"), ("gioiell", "Jewelry"), ("cerchi", "Earrings"),
+    ("sciarp", "Scarf"), ("cappell", "Hat"),
+    ("intimo", "Underwear"), ("biancheria", "Underwear"),
 ]
 
 
@@ -75,13 +90,17 @@ def price_label_for(title: str, config) -> str:
 
 
 def price_tnd(meta: dict, config):
-    usd = meta.get("price_usd")
-    if config.get("use_original_price", True) and meta.get("price_original_usd"):
-        usd = meta["price_original_usd"]
-    if usd is None:
+    """Price tag value = local price (EUR on it.shein.com) x rate.
+    Uses the ORIGINAL price when available (config: use_original_price)."""
+    p = meta.get("price_local")
+    if config.get("use_original_price", True) and meta.get("price_original_local"):
+        p = meta["price_original_local"]
+    if p is None:
+        p = meta.get("price_usd")
+    if p is None:
         return None
-    rate = config.get("usd_to_tnd", 3.0)
-    tnd = usd * rate
+    rate = config.get("price_rate", config.get("usd_to_tnd", 4.5))
+    tnd = p * rate
     if config.get("price_round", True):
         tnd = round(tnd)
     return int(tnd) if float(tnd).is_integer() else round(tnd, 1)
