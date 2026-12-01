@@ -23,6 +23,13 @@ def post_instagram_story(img_path: Path, cfg) -> bool:
     return True  # replaced below
 
 
+def raw_github_url(img_path: Path) -> str:
+    """The image is already in the repo - GitHub serves it publicly."""
+    repo = os.environ.get("GITHUB_REPOSITORY", "xredhood-x/shein-poster")
+    branch = os.environ.get("GITHUB_REF_NAME", "main") or "main"
+    return f"https://raw.githubusercontent.com/{repo}/{branch}/stock/{img_path.name}"
+
+
 def upload_public(img_path: Path):
     try:
         r = requests.post("https://catbox.moe/user/api.php",
@@ -51,7 +58,16 @@ def post_story(img_path: Path, cfg) -> bool:
     if not ig_user or not token:
         print("! Instagram not configured (check secrets)", flush=True)
         return False
-    public_url = upload_public(img_path)
+    # first try: the image is already public in this repo
+    public_url = raw_github_url(img_path)
+    ok = False
+    try:
+        r = requests.get(public_url, timeout=60)
+        ok = r.status_code == 200 and r.headers.get("content-type", "").startswith("image/")
+    except Exception:
+        ok = False
+    if not ok:
+        public_url = upload_public(img_path)
     if not public_url:
         print("! could not get a public URL", flush=True)
         return False
