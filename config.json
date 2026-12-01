@@ -25,10 +25,15 @@
   "price_box_corner": "top_right",
   "use_original_price": true,
   "categories": [
-    "https://m.shein.com/Women-Clothing-c-2030.html",
-    "https://m.shein.com/Women-Plus-Clothing-c-1888.html",
-    "https://m.shein.com/Men-c-2026.html",
-    "https://m.shein.com/Beauty-Health-c-1864.html",
-    "https://m.shein.com/Shoes-c-3636.html"
-  ]
+    "https://it.shein.com/Women-Clothing-c-2030.html",
+    "https://it.shein.com/Women-Plus-Clothing-c-1888.html",
+    "https://it.shein.com/Jewelry-c-1738.html",
+    "https://it.shein.com/Men-c-2026.html",
+    "https://it.shein.com/Beauty-Health-c-1864.html",
+    "https://it.shein.com/Shoes-c-3636.html"
+  ],
+  "github_repo": "xredhood-x/shein-poster",
+  "price_min": 1,
+  "price_max": 14,
+  "price_rate": 4.5
 }
