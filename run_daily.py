@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import poster
 import fetch_shein
+import post_stock
 
 BASE = Path(__file__).parent
 STOCK = BASE / "stock"
@@ -27,7 +28,9 @@ POSTED_LOG = BASE / "stock_posted.log"
 
 
 def post_one(img_path: Path, cfg) -> bool:
-    return poster.post_instagram_story(cfg, img_path)
+    """On the runner: use post_stock.post_story (raw.githubusercontent URL
+    first - the reliable method there)."""
+    return post_stock.post_story(img_path, cfg)
 
 
 def main():
