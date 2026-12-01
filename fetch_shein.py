@@ -15,6 +15,7 @@ Usage: python fetch_shein.py [number_of_photos]
 """
 import asyncio
 import json
+import os
 import re
 import sys
 import time
@@ -118,8 +119,15 @@ def parse_products(html: str):
     return list(products.values())
 
 
-async def clear_challenge(page, tries=16):
+# how patiently to wait for Shein's anti-bot challenge.
+# PC (residential IP): challenges clear -> wait long.
+# Cloud runners: Shein never clears -> give up fast (set CHALLENGE_TRIES=2).
+CHALLENGE_TRIES = int(os.environ.get("CHALLENGE_TRIES", "16"))
+
+
+async def clear_challenge(page, tries=None):
     """Wait for Shein's anti-bot challenge to clear; click 'I am human' if asked."""
+    tries = tries or CHALLENGE_TRIES
     for _ in range(tries):
         await page.wait_for_timeout(5000)
         if "risk/challenge" not in page.url:
