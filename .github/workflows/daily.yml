@@ -40,7 +40,8 @@ jobs:
         env:
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
-        run: python run_daily.py ${{ github.event.inputs.fetch_count || '55' }} ${{ github.event.inputs.max_posts || '50' }} ${{ github.event.inputs.interval_seconds || '300' }}
+          CHALLENGE_TRIES: 2
+        run: python run_daily.py ${{ github.event.inputs.fetch_count || '55' }} ${{ github.event.inputs.max_posts || '30' }} ${{ github.event.inputs.interval_seconds || '300' }}
 
       - name: Remove posted stock files & commit
         shell: bash
