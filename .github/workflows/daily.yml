@@ -10,7 +10,7 @@ on:
         default: "55"
       max_posts:
         description: "Max stories to post today"
-        default: "50"
+        default: "30"
       interval_seconds:
         description: "Seconds between posts"
         default: "300"
